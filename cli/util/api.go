@@ -13,12 +13,15 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"net"
 
 	"github.com/mitchellh/go-homedir"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/xerrors"
 
 	"github.com/filecoin-project/go-jsonrpc"
+	"github.com/filecoin-project/go-state-types/abi"
+	"github.com/filecoin-project/lotus/chain/types"
 
 	"github.com/filecoin-project/lotus/api"
 	"github.com/filecoin-project/lotus/api/client"
@@ -89,6 +92,112 @@ func GetAPIInfoMulti(ctx *cli.Context, t repo.RepoType) ([]APIInfo, error) {
 	return []APIInfo{}, fmt.Errorf("could not determine API endpoint for node type: %v. Try setting environment variable: %s", t.Type(), primaryEnv)
 }
 
+
+func GetAPIInfoMultiOfSxx(ctx *cli.Context, t repo.RepoType) ([]APIInfo, error) {
+	// Check if there was a flag passed with the listen address of the API
+	// server (only used by the tests)
+	for _, f := range t.APIFlags() {
+		if !ctx.IsSet(f) {
+			continue
+		}
+		strma := ctx.String(f)
+		strma = strings.TrimSpace(strma)
+
+		return []APIInfo{{Addr: strma}}, nil
+	}
+
+	//
+	// Note: it is not correct/intuitive to prefer environment variables over
+	// CLI flags (repo flags below).
+	//
+	primaryEnv, fallbacksEnvs, deprecatedEnvs := t.APIInfoEnvVarsOfSxx()
+	env, ok := os.LookupEnv(primaryEnv)
+	if ok {
+		return ParseApiInfoMulti(env), nil
+	}
+
+	for _, env := range deprecatedEnvs {
+		env, ok := os.LookupEnv(env)
+		if ok {
+			log.Warnf("Using deprecated env(%s) value, please use env(%s) instead.", env, primaryEnv)
+			return ParseApiInfoMulti(env), nil
+		}
+	}
+
+	for _, f := range t.RepoFlags() {
+		// cannot use ctx.IsSet because it ignores default values
+		path := ctx.String(f)
+		if path == "" {
+			continue
+		}
+		return GetAPIInfoFromRepoPath(path, t)
+	}
+	for _, env := range fallbacksEnvs {
+		env, ok := os.LookupEnv(env)
+		if ok {
+			return ParseApiInfoMulti(env), nil
+		}
+	}
+
+	return []APIInfo{}, fmt.Errorf("could not determine API endpoint for node type: %v. Try setting environment variable: %s", t.Type(), primaryEnv)
+}
+
+func SetAPIInfoMultiOfSxx(ctx *cli.Context, t repo.RepoType) (error) {
+
+	primaryEnv, _, _ := t.APIInfoEnvVars()
+	env, ok := os.LookupEnv(primaryEnv)
+	if !ok || env == "" {
+		return xerrors.Errorf("could not get API info for %s", t.Type())
+	}
+
+	var apiInfos []APIInfo
+	allAddrs := strings.SplitN(env, ",", -1)
+
+	for _, addr := range allAddrs {
+		apiInfos = append(apiInfos, ParseApiInfo(addr))
+	}
+
+	timeout := 1 * time.Second
+	for i := 0; i < len(apiInfos); i++ {
+		if !isURLAvailable(apiInfos[i].Addr, timeout) {
+			apiInfos = append(apiInfos[:i], apiInfos[i+1:]...)
+			allAddrs = append(allAddrs[:i], allAddrs[i+1:]...)
+			i--
+		}
+	}
+	joinedAddrs := strings.Join(allAddrs, ",")
+
+	err := os.Setenv("FULLNODE_API_INFO_OF_SXX", joinedAddrs)
+
+	if err != nil {
+		return xerrors.Errorf("could not set environment variable FULLNODE_API_INFO_OF_SXX: %w", err)
+	}
+
+	return nil
+
+}
+
+func isURLAvailable(url string, timeout time.Duration) bool {
+	parts := strings.Split(url, "/")
+	// if len(parts) < 5 {
+	//      return false
+	// }
+
+	ip := parts[2]
+	port := parts[4]
+
+	address := fmt.Sprintf("%s:%s", ip, port)
+
+	conn, err := net.DialTimeout("tcp", address, timeout)
+	if err != nil {
+		 log.Warnf("无法连接到地址:", err)
+		 return false
+	}
+	defer conn.Close()
+
+	return true
+}
+
 func GetAPIInfoFromRepoPath(path string, t repo.RepoType) ([]APIInfo, error) {
 	p, err := homedir.Expand(path)
 	if err != nil {
@@ -148,6 +257,29 @@ func GetRawAPIMulti(ctx *cli.Context, t repo.RepoType, version string) ([]HttpHe
 
 	var httpHeads []HttpHead
 	ainfos, err := GetAPIInfoMulti(ctx, t)
+	if err != nil || len(ainfos) == 0 {
+		return httpHeads, xerrors.Errorf("could not get API info for %s: %w", t.Type(), err)
+	}
+
+	for _, ainfo := range ainfos {
+		addr, err := ainfo.DialArgs(version)
+		if err != nil {
+			return httpHeads, xerrors.Errorf("could not get DialArgs: %w", err)
+		}
+		httpHeads = append(httpHeads, HttpHead{addr: addr, header: ainfo.AuthHeader()})
+	}
+
+	if IsVeryVerbose {
+		_, _ = fmt.Fprintf(ctx.App.Writer, "using raw API %s endpoint: %s\n", version, httpHeads[0].addr)
+	}
+
+	return httpHeads, nil
+}
+
+func GetRawAPIMultiOfSxx(ctx *cli.Context, t repo.RepoType, version string) ([]HttpHead, error) {
+
+	var httpHeads []HttpHead
+	ainfos, err := GetAPIInfoMultiOfSxx(ctx, t)
 	if err != nil || len(ainfos) == 0 {
 		return httpHeads, xerrors.Errorf("could not get API info for %s: %w", t.Type(), err)
 	}
@@ -277,7 +409,12 @@ func FullNodeProxy[T api.FullNode](ins []T, outstr *api.FullNodeStruct) {
 				if v, ok := ctx.Value(contextKey("retry-node")).(*atomic.Int32); ok {
 					curr = v
 				} else {
-					curr = new(atomic.Int32)
+					// curr = new(atomic.Int32)
+					if len(rins) > 1 {
+						curr = getGoodNode(rins, ctx)
+					} else {
+						curr = new(atomic.Int32)
+					}
 				}
 
 				total := int32(len(rins))
@@ -301,6 +438,42 @@ func FullNodeProxy[T api.FullNode](ins []T, outstr *api.FullNodeStruct) {
 			}))
 		}
 	}
+}
+
+// getGoodNode 检查最近最优全节点
+func getGoodNode(nodelist []reflect.Value, ctx context.Context) *atomic.Int32 {
+	curr := new(atomic.Int32)
+	height := abi.ChainEpoch(0)
+	for i, node := range nodelist {
+		methodName := "ChainHead"
+		method := node.MethodByName(methodName)
+
+		if !method.IsValid() || !method.CanInterface() {
+			log.Errorf("Method %s not found or not exported.", methodName)
+			continue
+		}
+		result := method.Call([]reflect.Value{reflect.ValueOf(ctx)})
+
+		if len(result) <= 0 {
+			log.Warnf("ChainHead's result is nil")
+			continue
+		}
+
+		if !result[len(result)-1].IsNil() {
+            log.Warnf("ChainHead returned an error")
+            continue
+        }
+
+		if tipSetValue, ok := result[0].Interface().(*types.TipSet); ok {
+			tipSetInstance := tipSetValue
+			if height < tipSetInstance.Height() {
+				height = tipSetInstance.Height()
+				curr.Store(int32(i))
+			}
+		}
+
+	}
+	return curr
 }
 
 func GetFullNodeAPIV1Single(ctx *cli.Context) (v1api.FullNode, jsonrpc.ClientCloser, error) {
@@ -342,6 +515,82 @@ func FullNodeWithEthSubscribtionHandler(sh api.EthSubscriber) GetFullNodeOption 
 	return func(opts *GetFullNodeOptions) {
 		opts.EthSubHandler = sh
 	}
+}
+
+func SetFullNodeAPIV1OfSxx(ctx context.Context) error {
+
+	cctx := cli.NewContext(nil, nil, nil)
+	err := SetAPIInfoMultiOfSxx(cctx, repo.FullNode)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func GetFullNodeAPIV1OfSxx(ctx *cli.Context, opts ...GetFullNodeOption) ([]v1api.FullNode, jsonrpc.ClientCloser, []string, error) {
+	var options GetFullNodeOptions
+	for _, opt := range opts {
+		opt(&options)
+	}
+
+	var rpcOpts []jsonrpc.Option
+	if options.EthSubHandler != nil {
+		rpcOpts = append(rpcOpts, jsonrpc.WithClientHandler("Filecoin", options.EthSubHandler), jsonrpc.WithClientHandlerAlias("eth_subscription", "Filecoin.EthSubscription"))
+	}
+
+	heads, err := GetRawAPIMultiOfSxx(ctx, repo.FullNode, "v1")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	if IsVeryVerbose {
+		_, _ = fmt.Fprintln(ctx.App.Writer, "using full node API v1 endpoint:", heads[0].addr)
+	}
+
+	var fullNodes []api.FullNode
+	var closers []jsonrpc.ClientCloser
+	var headList []string
+
+	for _, head := range heads {
+		v1api, closer, err := client.NewFullNodeRPCV1(ctx.Context, head.addr, head.header, rpcOpts...)
+		if err != nil {
+			log.Warnf("Not able to establish connection to node with addr: ", head.addr)
+			continue
+		}
+		fullNodes = append(fullNodes, v1api)
+		closers = append(closers, closer)
+		headList = append(headList, head.addr)
+	}
+
+	// When running in cluster mode and trying to establish connections to multiple nodes, fail
+	// if less than 2 lotus nodes are actually running
+	if len(heads) > 1 && len(fullNodes) < 2 {
+		return nil, nil, nil, xerrors.Errorf("Not able to establish connection to more than a single node")
+	}
+
+	finalCloser := func() {
+		for _, c := range closers {
+			c()
+		}
+	}
+
+	var v1APIs []v1api.FullNode
+	for _, fullNode := range fullNodes {
+		var fns []api.FullNode
+		var v1API api.FullNodeStruct
+		fns = append(fns, fullNode)
+		FullNodeProxy(fns, &v1API)
+		v, err := v1API.Version(ctx.Context)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if !v.APIVersion.EqMajorMinor(api.FullAPIVersion1) {
+			return nil, nil, nil, xerrors.Errorf("Remote API version didn't match (expected %s, remote %s)", api.FullAPIVersion1, v.APIVersion)
+		}
+		v1APIs = append(v1APIs, &v1API)
+	}
+	return v1APIs, finalCloser, headList, nil
 }
 
 func GetFullNodeAPIV1(ctx *cli.Context, opts ...GetFullNodeOption) (v1api.FullNode, jsonrpc.ClientCloser, error) {
