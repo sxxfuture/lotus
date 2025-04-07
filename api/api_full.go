@@ -63,6 +63,8 @@ type FullNode interface {
 	Common
 	Net
 
+	ClientStatelessDealSxx(ctx context.Context, params *types.StartDealParams) (*types.Proposal, error) //perm:write
+
 	// MethodGroup: ChainIndexer
 	// The ChainIndexer method group contains methods for interacting with the chain indexer.
 
@@ -338,6 +340,7 @@ type FullNode interface {
 
 	MinerGetBaseInfo(context.Context, address.Address, abi.ChainEpoch, types.TipSetKey) (*MiningBaseInfo, error) //perm:read
 	MinerCreateBlock(context.Context, *BlockTemplate) (*types.BlockMsg, error)                                   //perm:write
+	MinerCreateBlockOfSxx(context.Context, *BlockTemplate) (*types.BlockMsg, error)
 
 	// // UX ?
 

@@ -153,6 +153,8 @@ func (s *WindowPoStScheduler) Run(ctx context.Context) {
 		notifs <-chan []*api.HeadChange
 		err    error
 		gotCur bool
+		height    abi.ChainEpoch
+		starttime = time.Now()
 	)
 
 	// not fine to panic after this point
@@ -217,6 +219,21 @@ func (s *WindowPoStScheduler) Run(ctx context.Context) {
 			s.update(ctx, lowest, highest)
 
 			span.End()
+
+			if highest != nil {
+				if height == highest.Height() {
+					duration := time.Now().Sub(starttime)
+					if duration > 30*time.Second {
+						notifs = nil
+						starttime = time.Now()
+						continue
+					}
+				}
+				if height != highest.Height() {
+					height = highest.Height()
+					starttime = time.Now()
+				}
+			}
 		case <-ctx.Done():
 			return
 		}

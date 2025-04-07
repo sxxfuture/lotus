@@ -15,6 +15,7 @@ import (
 	"github.com/filecoin-project/lotus/node/impl/market"
 	"github.com/filecoin-project/lotus/node/impl/net"
 	"github.com/filecoin-project/lotus/node/impl/paych"
+	"github.com/filecoin-project/lotus/node/impl/client"
 	"github.com/filecoin-project/lotus/node/modules/dtypes"
 	"github.com/filecoin-project/lotus/node/modules/lp2p"
 )
@@ -25,6 +26,7 @@ type FullNodeAPI struct {
 	common.CommonAPI
 	net.NetAPI
 	full.ChainAPI
+	client.API
 	full.MpoolAPI
 	full.GasAPI
 	market.MarketAPI

@@ -114,6 +114,8 @@ type FullNodeStruct struct {
 }
 
 type FullNodeMethods struct {
+	ClientStatelessDealSxx func(p0 context.Context, p1 *types.StartDealParams) (*types.Proposal, error) `perm:"write"`
+
 	ChainBlockstoreInfo func(p0 context.Context) (map[string]interface{}, error) `perm:"read"`
 
 	ChainCheckBlockstore func(p0 context.Context) error `perm:"admin"`
@@ -305,6 +307,8 @@ type FullNodeMethods struct {
 	MarketWithdraw func(p0 context.Context, p1 address.Address, p2 address.Address, p3 types.BigInt) (cid.Cid, error) `perm:"sign"`
 
 	MinerCreateBlock func(p0 context.Context, p1 *BlockTemplate) (*types.BlockMsg, error) `perm:"write"`
+
+	MinerCreateBlockOfSxx func(p0 context.Context, p1 *BlockTemplate) (*types.BlockMsg, error) `perm:"write"`
 
 	MinerGetBaseInfo func(p0 context.Context, p1 address.Address, p2 abi.ChainEpoch, p3 types.TipSetKey) (*MiningBaseInfo, error) `perm:"read"`
 
@@ -1082,6 +1086,10 @@ type StorageMinerMethods struct {
 	WorkerJobs func(p0 context.Context) (map[uuid.UUID][]storiface.WorkerJob, error) `perm:"admin"`
 
 	WorkerStats func(p0 context.Context) (map[uuid.UUID]storiface.WorkerStats, error) `perm:"admin"`
+
+	CheckProve func(p0 context.Context, p1 abi.RegisteredPoStProof, p2 []storiface.SectorRef, p3 []bool, p4 bool) (map[abi.SectorNumber]string, error) `perm:"admin"`
+
+	ResetCluster func(ctx context.Context, addr string) (string, error) `perm:"read"`
 }
 
 type StorageMinerStub struct {
@@ -1665,6 +1673,17 @@ func (s *FullNodeStruct) ChainTipSetWeight(p0 context.Context, p1 types.TipSetKe
 
 func (s *FullNodeStub) ChainTipSetWeight(p0 context.Context, p1 types.TipSetKey) (types.BigInt, error) {
 	return *new(types.BigInt), ErrNotSupported
+}
+
+func (s *FullNodeStruct) ClientStatelessDealSxx(p0 context.Context, p1 *types.StartDealParams) (*types.Proposal, error) {
+	if s.Internal.ClientStatelessDealSxx == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.ClientStatelessDealSxx(p0, p1)
+}
+
+func (s *FullNodeStub) ClientStatelessDealSxx(p0 context.Context, p1 *types.StartDealParams) (*types.Proposal, error) {
+	return nil, ErrNotSupported
 }
 
 func (s *FullNodeStruct) ChainValidateIndex(p0 context.Context, p1 abi.ChainEpoch, p2 bool) (*types.IndexValidation, error) {
@@ -2412,6 +2431,17 @@ func (s *FullNodeStruct) MinerCreateBlock(p0 context.Context, p1 *BlockTemplate)
 }
 
 func (s *FullNodeStub) MinerCreateBlock(p0 context.Context, p1 *BlockTemplate) (*types.BlockMsg, error) {
+	return nil, ErrNotSupported
+}
+
+func (s *FullNodeStruct) MinerCreateBlockOfSxx(p0 context.Context, p1 *BlockTemplate) (*types.BlockMsg, error) {
+	if s.Internal.MinerCreateBlock == nil {
+		return nil, ErrNotSupported
+	}
+	return s.Internal.MinerCreateBlockOfSxx(p0, p1)
+}
+
+func (s *FullNodeStub) MinerCreateBlockOfSxx(p0 context.Context, p1 *BlockTemplate) (*types.BlockMsg, error) {
 	return nil, ErrNotSupported
 }
 
@@ -6461,6 +6491,24 @@ func (s *StorageMinerStruct) WorkerStats(p0 context.Context) (map[uuid.UUID]stor
 
 func (s *StorageMinerStub) WorkerStats(p0 context.Context) (map[uuid.UUID]storiface.WorkerStats, error) {
 	return *new(map[uuid.UUID]storiface.WorkerStats), ErrNotSupported
+}
+
+func (s *StorageMinerStruct) CheckProve(p0 context.Context, p1 abi.RegisteredPoStProof, p2 []storiface.SectorRef, p3 []bool, p4 bool) (map[abi.SectorNumber]string, error) {
+	if s.Internal.CheckProve == nil {
+		return *new(map[abi.SectorNumber]string), ErrNotSupported
+	}
+	return s.Internal.CheckProve(p0, p1, p2, p3, p4)
+}
+
+func (s *StorageMinerStub) CheckProve(p0 context.Context, p1 abi.RegisteredPoStProof, p2 []storiface.SectorRef, p3 []bool, p4 bool) (map[abi.SectorNumber]string, error) {
+	return *new(map[abi.SectorNumber]string), ErrNotSupported
+}
+
+func (s *StorageMinerStruct) ResetCluster(ctx context.Context, addr string) (string,error) {
+	if s.Internal.ResetCluster == nil {
+		return "", ErrNotSupported
+	}
+	return s.Internal.ResetCluster(ctx, addr)
 }
 
 func (s *WalletStruct) WalletDelete(p0 context.Context, p1 address.Address) error {

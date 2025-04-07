@@ -229,6 +229,9 @@ type StorageMiner interface {
 	// to the miner actor with details of recovered sectors and returns the CID of messages. It honors the
 	// maxPartitionsPerRecoveryMessage from the config
 	RecoverFault(ctx context.Context, sectors []abi.SectorNumber) ([]cid.Cid, error) //perm:admin
+
+	CheckProve(ctx context.Context, pp abi.RegisteredPoStProof, sectors []storiface.SectorRef, update []bool, expensive bool) (map[abi.SectorNumber]string, error) //perm:admin
+	ResetCluster(ctx context.Context, addr string) (string, error) //perm:read
 }
 
 var _ storiface.WorkerReturn = *new(StorageMiner)
