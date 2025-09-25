@@ -28,6 +28,8 @@ import (
 	"github.com/filecoin-project/lotus/node"
 	"github.com/filecoin-project/lotus/node/modules/dtypes"
 	"github.com/filecoin-project/lotus/node/repo"
+	"github.com/filecoin-project/lotus/storage/sealer/ffiwrapper"
+	scServer "github.com/moran666666/sector-counter/server"
 )
 
 var runCmd = &cli.Command{

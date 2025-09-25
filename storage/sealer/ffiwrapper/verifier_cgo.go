@@ -5,7 +5,8 @@ package ffiwrapper
 
 import (
 	"context"
-	"net/rpc/jsonrpc"
+
+	"github.com/filecoin-project/go-jsonrpc"
 
 	"go.opencensus.io/trace"
 	"golang.org/x/xerrors"
