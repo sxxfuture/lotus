@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -72,6 +73,7 @@ type RepoType interface {
 	// It returns the current variables and deprecated ones separately, so that
 	// the user can log a warning when deprecated ones are found to be in use.
 	APIInfoEnvVars() (string, []string, []string)
+	APIInfoEnvVarsOfSxx() (string, []string, []string)
 }
 
 var FullNode fullNode
@@ -99,6 +101,26 @@ func (fullNode) APIInfoEnvVars() (primary string, fallbacks []string, deprecated
 	return "FULLNODE_API_INFO", nil, nil
 }
 
+func (fullNode) APIInfoEnvVarsOfSxx() (primary string, fallbacks []string, deprecated []string) {
+	_, err := os.Stat(path.Join(os.Getenv("LOTUS_MINER_PATH"), "PrivateKey"))
+
+	if os.IsNotExist(err) {
+		log.Warnf("can't get privatekey in path, err: %+v", err)
+		return "FULLNODE_API_INFO", nil, nil
+	}
+
+	if os.Getenv("FULLNODE_API_INFO_OF_SXX") != "" {
+		return "FULLNODE_API_INFO_OF_SXX", nil, nil
+	}
+
+	if os.Getenv("FULLNODE_API_INFO") != "" {
+		os.Setenv("FULLNODE_API_INFO_OF_SXX", os.Getenv("FULLNODE_API_INFO"))
+		return "FULLNODE_API_INFO_OF_SXX", nil, nil
+	}
+
+	return "FULLNODE_API_INFO_OF_SXX", nil, nil
+}
+
 var StorageMiner storageMiner
 
 type storageMiner struct{}
@@ -120,6 +142,11 @@ func (storageMiner) RepoFlags() []string {
 }
 
 func (storageMiner) APIInfoEnvVars() (primary string, fallbacks []string, deprecated []string) {
+	// TODO remove deprecated deprecation period
+	return "MINER_API_INFO", nil, []string{"STORAGE_API_INFO"}
+}
+
+func (storageMiner) APIInfoEnvVarsOfSxx() (primary string, fallbacks []string, deprecated []string) {
 	// TODO remove deprecated deprecation period
 	return "MINER_API_INFO", nil, []string{"STORAGE_API_INFO"}
 }
@@ -149,6 +176,10 @@ func (worker) APIInfoEnvVars() (primary string, fallbacks []string, deprecated [
 	return "WORKER_API_INFO", nil, nil
 }
 
+func (worker) APIInfoEnvVarsOfSxx() (primary string, fallbacks []string, deprecated []string) {
+	return "WORKER_API_INFO", nil, nil
+}
+
 var Wallet wallet
 
 type wallet struct {
@@ -171,6 +202,10 @@ func (wallet) RepoFlags() []string {
 }
 
 func (wallet) APIInfoEnvVars() (primary string, fallbacks []string, deprecated []string) {
+	panic("not supported")
+}
+
+func (wallet) APIInfoEnvVarsOfSxx() (primary string, fallbacks []string, deprecated []string) {
 	panic("not supported")
 }
 

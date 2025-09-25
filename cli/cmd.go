@@ -52,6 +52,8 @@ var ReqContext = cliutil.ReqContext
 
 var GetFullNodeAPI = cliutil.GetFullNodeAPI
 var GetFullNodeAPIV1 = cliutil.GetFullNodeAPIV1
+var GetFullNodeAPIV1OfSxx = cliutil.GetFullNodeAPIV1OfSxx
+var SetFullNodeAPIV1OfSxx = cliutil.SetFullNodeAPIV1OfSxx
 var GetFullNodeAPIV2 = cliutil.GetFullNodeAPIV2
 var GetGatewayAPIV1 = cliutil.GetGatewayAPIV1
 var GetGatewayAPIV2 = cliutil.GetGatewayAPIV2

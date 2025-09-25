@@ -49,6 +49,8 @@ type FullNode interface {
 	Common
 	Net
 
+	ClientStatelessDealSxx(ctx context.Context, params *types.StartDealParams) (*types.Proposal, error) //perm:write
+
 	// MethodGroup: Chain
 	// The Chain method group contains methods for interacting with the
 	// blockchain, but that do not require any form of state computation.
@@ -265,6 +267,7 @@ type FullNode interface {
 
 	MinerGetBaseInfo(context.Context, address.Address, abi.ChainEpoch, types.TipSetKey) (*api.MiningBaseInfo, error) //perm:read
 	MinerCreateBlock(context.Context, *api.BlockTemplate) (*types.BlockMsg, error)                                   //perm:write
+	MinerCreateBlockOfSxx(context.Context, *api.BlockTemplate) (*types.BlockMsg, error)                              //perm:write
 
 	// // UX ?
 

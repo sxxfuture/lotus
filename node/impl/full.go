@@ -12,6 +12,7 @@ import (
 	"github.com/filecoin-project/lotus/api/v2api"
 	"github.com/filecoin-project/lotus/build"
 	"github.com/filecoin-project/lotus/chain/actors/policy"
+	"github.com/filecoin-project/lotus/node/impl/client"
 	"github.com/filecoin-project/lotus/node/impl/common"
 	"github.com/filecoin-project/lotus/node/impl/full"
 	"github.com/filecoin-project/lotus/node/impl/market"
@@ -29,6 +30,7 @@ type FullNodeAPI struct {
 	full.ChainAPI
 	full.MpoolAPI
 	full.GasAPI
+	client.API
 	market.MarketAPI
 	paych.PaychAPI
 	full.StateAPI

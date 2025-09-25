@@ -313,6 +313,7 @@ func (cs *ChainStore) SubHeadChanges(ctx context.Context) chan []*api.HeadChange
 		}()
 
 		for {
+			timeout := time.After(60 * time.Second)
 			select {
 			case val, ok := <-subch:
 				if !ok {
@@ -328,6 +329,9 @@ func (cs *ChainStore) SubHeadChanges(ctx context.Context) chan []*api.HeadChange
 				if len(out) > 5 {
 					log.Warnf("head change sub is slow, has %d buffered entries", len(out))
 				}
+			case <-timeout:
+				log.Warnf("zlin : lotus sync timeout two height")
+				return
 			case <-ctx.Done():
 				return
 			}
